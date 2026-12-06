@@ -210,21 +210,25 @@ final class InternetPing: NSObject, NSApplicationDelegate {
             latency = score.usualLatency == nil ? "\(current) · Learning baseline" : current
         }
         let streak = score.timeoutStreak >= 3 ? "\(score.timeoutStreak) consecutive timeouts" : nil
-        setStatus("\(emoji) \(score.points)", detail: detail, latency: latency, streak: streak)
+        let average = score.averageLatency.map(latencyLabel)
+        setStatus("\(emoji) \(score.points) · \(average ?? "—")", detail: detail,
+                  latency: latency, streak: streak, average: average)
     }
 
     private func latencyLabel(_ latency: Double) -> String {
         latency < 1 ? "<1 ms" : "\(Int(latency.rounded())) ms"
     }
 
-    private func setStatus(_ label: String, detail: String, latency: String? = nil, streak: String? = nil) {
+    private func setStatus(_ label: String, detail: String, latency: String? = nil,
+                           streak: String? = nil, average: String? = nil) {
         statusItem.button?.title = label
         detailItem.title = detail
         latencyItem.title = latency ?? ""
         latencyItem.isHidden = latency == nil
         streakItem.title = streak ?? ""
         streakItem.isHidden = streak == nil
-        let description = [detail, latency, streak].compactMap { $0 }.joined(separator: "\n")
+        let averageDescription = average.map { "Average latency \($0)" }
+        let description = [detail, averageDescription, latency, streak].compactMap { $0 }.joined(separator: "\n")
         statusItem.button?.toolTip = description
         statusItem.button?.setAccessibilityLabel(description)
     }

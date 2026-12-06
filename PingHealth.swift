@@ -9,6 +9,7 @@ struct PingHealth {
     struct Score {
         let points: Int
         let loss: Double
+        let averageLatency: Double?
         let recentLatency: Double?
         let usualLatency: Double?
         let timeoutStreak: Int
@@ -40,6 +41,7 @@ struct PingHealth {
             .drop { $0.sentAt < baselineStart }
             .compactMap(\.latency)
         let recentReplies = recent.compactMap(\.latency)
+        let averageLatency = recentReplies.isEmpty ? nil : recentReplies.reduce(0, +) / Double(recentReplies.count)
         let recentLatency = Self.p90(recentReplies)
         let usualLatency = earlierReplies.count >= Self.minimumBaselineReplies
             ? Self.p90(earlierReplies) : nil
@@ -53,6 +55,7 @@ struct PingHealth {
         let timeoutStreak = recent.reversed().prefix { $0.latency == nil }.count
         let ceiling = timeoutStreak >= 3 ? 30.0 : 100.0
         return Score(points: Int(max(0, min(points, ceiling)).rounded()), loss: loss,
+                     averageLatency: averageLatency,
                      recentLatency: recentLatency, usualLatency: usualLatency, timeoutStreak: timeoutStreak)
     }
 
