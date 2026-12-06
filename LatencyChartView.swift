@@ -1,7 +1,8 @@
 import AppKit
 
 final class LatencyChartView: NSView {
-    private static let capacity = 40
+    private static let oldestPingsAgo = 50
+    private static let capacity = oldestPingsAgo + 1
     private var history: [Double?] = []
 
     init() {
@@ -43,7 +44,7 @@ final class LatencyChartView: NSView {
         ]
 
         func xPosition(pingsAgo: Int) -> CGFloat {
-            plot.maxX - CGFloat(pingsAgo) * plot.width / CGFloat(Self.capacity - 1)
+            plot.maxX - CGFloat(pingsAgo) * plot.width / CGFloat(Self.oldestPingsAgo)
         }
 
         func yPosition(latency: Double) -> CGFloat {
@@ -68,7 +69,7 @@ final class LatencyChartView: NSView {
             }
             drawLabel(String(Int(tick)), x: plot.minX - 6, y: y - 6, alignment: 1)
         }
-        for pingsAgo in [39, 30, 20, 10, 0] {
+        for pingsAgo in stride(from: Self.oldestPingsAgo, through: 0, by: -10) {
             let x = xPosition(pingsAgo: pingsAgo)
             axes.move(to: CGPoint(x: x, y: plot.minY))
             axes.line(to: CGPoint(x: x, y: plot.minY - 4))

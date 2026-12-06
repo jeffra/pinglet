@@ -1,6 +1,6 @@
 # Pinglet 😎
 
-Pinglet is a macOS menu bar app that pings Cloudflare's `1.1.1.1` and shows average latency in green, amber, or red based on connection health. Click the menu bar item to see the health score, packet loss, latency compared with your usual readings, and a chart of the last 40 pings.
+Pinglet is a macOS menu bar app that pings Cloudflare's `1.1.1.1` and shows average latency in green, amber, or red based on connection health. Click the menu bar item to see the health score, packet loss, latency compared with your usual readings, and a chart that goes back 50 pings.
 
 | 😎 Healthy | 😬 Degraded | 😵 Poor |
 | :---: | :---: | :---: |
