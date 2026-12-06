@@ -53,7 +53,7 @@ final class InternetPing: NSObject, NSApplicationDelegate {
         menu.addItem(intervalItem)
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "Quit Internet Ping", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "Quit Pinglet", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quitItem.target = NSApplication.shared
         menu.addItem(quitItem)
         statusItem.menu = menu

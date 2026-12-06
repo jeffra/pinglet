@@ -33,10 +33,10 @@ cd pinglet
 sh build.sh
 ```
 
-The build creates `build/Internet Ping.app`. To try it right away, run this from the repository root.
+The build creates `build/pinglet.app`. To try it right away, run this from the repository root.
 
 ```sh
-open "build/Internet Ping.app"
+open "build/pinglet.app"
 ```
 
 ## Install
@@ -45,8 +45,8 @@ If Pinglet is already running, quit it from the menu bar. Then run these command
 
 ```sh
 mkdir -p "$HOME/Applications"
-ditto "build/Internet Ping.app" "$HOME/Applications/Internet Ping.app"
-open "$HOME/Applications/Internet Ping.app"
+ditto "build/pinglet.app" "$HOME/Applications/pinglet.app"
+open "$HOME/Applications/pinglet.app"
 ```
 
-For future launches, open **Internet Ping** from `~/Applications` in Finder.
+For future launches, open `pinglet.app` from `~/Applications` in Finder.
