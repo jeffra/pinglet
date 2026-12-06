@@ -5,6 +5,12 @@ final class InternetPing: NSObject, NSApplicationDelegate {
     private static let host = "1.1.1.1"
     private static let intervalKey = "pingInterval"
     private static let automaticKey = "automaticPings"
+    private static let healthyGreen = NSColor(name: nil) { appearance in
+        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+            return NSColor(srgbRed: 0.56, green: 0.78, blue: 0.57, alpha: 1)
+        }
+        return NSColor(srgbRed: 0.21, green: 0.45, blue: 0.26, alpha: 1)
+    }
     private var statusItem: NSStatusItem!
     private let detailItem = NSMenuItem()
     private let latencyItem = NSMenuItem()
@@ -194,10 +200,17 @@ final class InternetPing: NSObject, NSApplicationDelegate {
         }
 
         let emoji: String
+        let color: NSColor
         switch score.points {
-        case 85...100: emoji = "😎"
-        case 60..<85: emoji = "😬"
-        default: emoji = "😵"
+        case 85...100:
+            emoji = "😎"
+            color = Self.healthyGreen
+        case 60..<85:
+            emoji = "😬"
+            color = .systemOrange
+        default:
+            emoji = "😵"
+            color = .systemRed
         }
 
         let loss = score.loss.formatted(.percent.precision(.fractionLength(0...1)))
@@ -211,8 +224,8 @@ final class InternetPing: NSObject, NSApplicationDelegate {
         }
         let streak = score.timeoutStreak >= 3 ? "\(score.timeoutStreak) consecutive timeouts" : nil
         let average = score.averageLatency.map(latencyLabel)
-        setStatus("\(emoji) \(score.points) · \(average ?? "—")", detail: detail,
-                  latency: latency, streak: streak, average: average)
+        setStatus(emoji, detail: detail, latency: latency, streak: streak,
+                  average: average, latencyColor: color)
     }
 
     private func latencyLabel(_ latency: Double) -> String {
@@ -220,8 +233,18 @@ final class InternetPing: NSObject, NSApplicationDelegate {
     }
 
     private func setStatus(_ label: String, detail: String, latency: String? = nil,
-                           streak: String? = nil, average: String? = nil) {
-        statusItem.button?.title = label
+                           streak: String? = nil, average: String? = nil, latencyColor: NSColor? = nil) {
+        if let button = statusItem.button {
+            if let latencyColor {
+                let font = button.font ?? NSFont.menuBarFont(ofSize: 0)
+                let title = NSMutableAttributedString(string: label + " ", attributes: [.font: font])
+                title.append(NSAttributedString(string: average ?? "—",
+                                                attributes: [.font: font, .foregroundColor: latencyColor]))
+                button.attributedTitle = title
+            } else {
+                button.title = label
+            }
+        }
         detailItem.title = detail
         latencyItem.title = latency ?? ""
         latencyItem.isHidden = latency == nil
