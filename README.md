@@ -1,4 +1,4 @@
-# Pinglet
+# Pinglet 😎
 
 Pinglet is a macOS menu bar app that pings Cloudflare's `1.1.1.1` and shows a connection health score. Click the score to see packet loss, latency compared with your usual readings, and a chart of the last 40 pings.
 
