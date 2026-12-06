@@ -1,6 +1,18 @@
 # Pinglet
 
-Pinglet is a macOS menu bar app that pings Cloudflare's `1.1.1.1` and shows a connection health score. Click the score to see packet loss, latency compared with your usual readings, and a chart of the last 40 pings. The interval slider lets you pause pings or change how often they run.
+Pinglet is a macOS menu bar app that pings Cloudflare's `1.1.1.1` and shows a connection health score. Click the score to see packet loss, latency compared with your usual readings, and a chart of the last 40 pings.
+
+<img src="docs/pinglet-auto.png" width="320" alt="Pinglet dropdown with sample latency readings, a red timeout marker, and Auto enabled at a 5-second interval">
+
+## Auto mode
+
+Check **Auto** in the dropdown to let Pinglet adjust how often it pings. The number next to **Auto** shows the current interval.
+
+- When a network connects or the Mac wakes, Pinglet pings immediately and starts at 1 second. On a stable connection, it steps through 2, 5, 10, and 15 seconds after at least three good replies and 20 seconds at each interval.
+- A timeout or a reply that takes at least twice as long as usual and at least 10 ms longer triggers 1-second checks. Three good replies restore the previous interval. If another check finds trouble, Pinglet starts the ramp again.
+- Three consecutive timeouts start a backoff at 2 seconds, with further timeouts stepping up to 15 seconds. The first reply brings checks back to 1 second. When macOS reports no network connection, the menu shows **Offline** and pings pause.
+
+Uncheck **Auto** to return to your saved manual setting. The slider offers **Off**, **0.25 s**, **0.5 s**, and whole seconds from **1** to **60**.
 
 ## Requirements
 

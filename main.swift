@@ -1,13 +1,20 @@
 import AppKit
+import Network
 
 final class InternetPing: NSObject, NSApplicationDelegate {
     private static let host = "1.1.1.1"
     private static let intervalKey = "pingInterval"
+    private static let automaticKey = "automaticPings"
     private var statusItem: NSStatusItem!
     private let detailItem = NSMenuItem()
     private let latencyItem = NSMenuItem()
     private let streakItem = NSMenuItem()
     private let chart = LatencyChartView()
+    private var intervalView: PingIntervalView!
+    private let pathMonitor = NWPathMonitor()
+    private var path: NWPath?
+    private var adaptive = AdaptivePing(at: .now)
+    private var usualLatency: Double?
     private var health = PingHealth()
     private var timer: Timer?
     private var nextProbe = 0
@@ -31,10 +38,15 @@ final class InternetPing: NSObject, NSApplicationDelegate {
 
         let defaults = UserDefaults.standard
         defaults.register(defaults: [Self.intervalKey: 5.0])
-        let intervalView = PingIntervalView(interval: defaults.double(forKey: Self.intervalKey))
+        intervalView = PingIntervalView(interval: defaults.double(forKey: Self.intervalKey),
+                                        isAutomatic: defaults.bool(forKey: Self.automaticKey))
         intervalView.onChange = { [weak self] interval in
             defaults.set(interval, forKey: Self.intervalKey)
-            self?.schedulePings(every: interval)
+            self?.scheduleManualPings(every: interval)
+        }
+        intervalView.onAutomaticChange = { [weak self] isAutomatic in
+            defaults.set(isAutomatic, forKey: Self.automaticKey)
+            self?.updateMode()
         }
         let intervalItem = NSMenuItem()
         intervalItem.view = intervalView
@@ -46,29 +58,90 @@ final class InternetPing: NSObject, NSApplicationDelegate {
         menu.addItem(quitItem)
         statusItem.menu = menu
 
-        schedulePings(every: intervalView.interval)
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            Self.onMainRunLoop { self?.networkPathChanged(to: path) }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "local.internet-ping.network-path"))
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake),
+                                                          name: NSWorkspace.didWakeNotification, object: nil)
+        updateMode()
     }
 
-    private func schedulePings(every interval: TimeInterval) {
-        let wasPaused = timer == nil
-        timer?.invalidate()
-        timer = nil
+    private func updateMode() {
+        if intervalView.isAutomatic {
+            restartAutomaticPings()
+        } else {
+            discardPendingProbes()
+            scheduleManualPings(every: intervalView.interval, immediately: true)
+        }
+    }
+
+    private func networkPathChanged(to path: NWPath) {
+        guard self.path != path else { return }
+        let hadPath = self.path != nil
+        self.path = path
+        guard intervalView.isAutomatic else { return }
+        if hadPath {
+            health = PingHealth()
+            usualLatency = nil
+        }
+        restartAutomaticPings()
+    }
+
+    @objc private func didWake() {
+        Self.onMainRunLoop { [weak self] in
+            guard let self, self.intervalView.isAutomatic else { return }
+            self.restartAutomaticPings()
+        }
+    }
+
+    private func restartAutomaticPings() {
+        discardPendingProbes()
+        adaptive = AdaptivePing(at: .now)
+        guard path?.status == .satisfied else {
+            schedulePings(every: 0)
+            intervalView.showAutomaticInterval(nil)
+            setStatus("Offline", detail: "Waiting for a network connection")
+            return
+        }
+        showHealth()
+        intervalView.showAutomaticInterval(adaptive.interval)
+        schedulePings(every: adaptive.interval, immediately: true)
+    }
+
+    private func scheduleManualPings(every interval: TimeInterval, immediately: Bool = false) {
         guard interval > 0 else {
+            discardPendingProbes()
+            schedulePings(every: 0)
             setStatus("Off", detail: "Pings paused · \(Self.host)")
             return
         }
+        let startNow = immediately || timer == nil
+        if startNow { showHealth() }
+        schedulePings(every: interval, immediately: startNow)
+    }
+
+    private func schedulePings(every interval: TimeInterval, immediately: Bool = false) {
+        guard immediately || timer?.timeInterval != interval else { return }
+        timer?.invalidate()
+        timer = nil
+        guard interval > 0 else { return }
 
         let timer = Timer(timeInterval: interval, target: self, selector: #selector(refresh), userInfo: nil, repeats: true)
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
-        if wasPaused {
-            showHealth()
-            refresh()
-        }
+        if immediately { refresh() }
+    }
+
+    private func discardPendingProbes() {
+        nextResult = nextProbe
+        completedProbes.removeAll()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
+        pathMonitor.cancel()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
 
     @objc private func refresh() {
@@ -78,31 +151,44 @@ final class InternetPing: NSObject, NSApplicationDelegate {
 
         DispatchQueue.global(qos: .utility).async {
             let reading = PingHealth.Reading(sentAt: sentAt, latency: Self.measureLatency())
-            // Keep the chart updating while AppKit tracks the open menu.
-            let runLoop = CFRunLoopGetMain()
-            CFRunLoopPerformBlock(runLoop, RunLoop.Mode.common.rawValue as CFString) {
+            Self.onMainRunLoop {
                 self.finishProbe(probe, reading: reading)
             }
-            CFRunLoopWakeUp(runLoop)
         }
+    }
+
+    private static func onMainRunLoop(_ work: @escaping () -> Void) {
+        // Keep updates running while AppKit tracks the open menu.
+        let runLoop = CFRunLoopGetMain()
+        CFRunLoopPerformBlock(runLoop, RunLoop.Mode.common.rawValue as CFString, work)
+        CFRunLoopWakeUp(runLoop)
     }
 
     private func finishProbe(_ probe: Int, reading: PingHealth.Reading) {
         // Fast intervals can overlap. Record each result in send order.
+        guard probe >= nextResult else { return }
         completedProbes[probe] = reading
         let previousResult = nextResult
         while let completed = completedProbes.removeValue(forKey: nextResult) {
             nextResult += 1
             chart.record(completed.latency)
             health.record(completed)
+            if intervalView.isAutomatic {
+                adaptive.record(latency: completed.latency, usual: usualLatency, at: .now)
+            }
         }
-        if timer != nil, nextResult != previousResult {
-            showHealth()
+        guard nextResult != previousResult else { return }
+        showHealth()
+        if intervalView.isAutomatic, timer?.timeInterval != adaptive.interval {
+            intervalView.showAutomaticInterval(adaptive.interval)
+            schedulePings(every: adaptive.interval)
         }
     }
 
     private func showHealth() {
-        guard let score = health.score(at: .now) else {
+        let score = health.score(at: .now)
+        usualLatency = score?.usualLatency
+        guard let score else {
             setStatus("…", detail: "Waiting for pings to \(Self.host)…")
             return
         }
