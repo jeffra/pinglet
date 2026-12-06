@@ -50,3 +50,7 @@ open "$HOME/Applications/pinglet.app"
 ```
 
 For future launches, open `pinglet.app` from `~/Applications` in Finder.
+
+## License
+
+[MIT License](LICENSE)
